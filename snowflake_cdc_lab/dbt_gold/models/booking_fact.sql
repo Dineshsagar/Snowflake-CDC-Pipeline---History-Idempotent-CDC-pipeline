@@ -18,7 +18,7 @@ reservation as (
     from {{ source('silver', 'reservation') }}
     where not is_deleted
 
-),
+),  
 
 claims as (
 
