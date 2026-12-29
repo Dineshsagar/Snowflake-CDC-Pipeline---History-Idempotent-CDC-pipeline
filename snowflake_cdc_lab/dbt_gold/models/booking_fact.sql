@@ -10,13 +10,15 @@ with booking as (
 
 ),
 
+## testing the join to reservation and claim tables. The join is done on booking_id, which is the primary key of booking table and foreign key in reservation and claim tables.
+
 reservation as (
 
     select booking_id, cabin_class, checked_in
     from {{ source('silver', 'reservation') }}
     where not is_deleted
 
-),
+),  
 
 claims as (
 
@@ -31,7 +33,7 @@ claims as (
     group by booking_id
 
 )
-
+## register the final select statement as a table in the GOLD schema. The table will be named booking_fact and will contain the following columns:
 select
     b.booking_id,
     b.passenger_id,
