@@ -7,7 +7,26 @@ USE ROLE ACCOUNTADMIN;
 USE WAREHOUSE WH_CDC;
 USE SCHEMA AIRLINE_DL.UTIL;
 
-CREATE OR REPLACE FILE FORMAT UTIL.FF_CSV
+
+CREATE OR REPLACE STAGE UTIL.STG_LANDING
+  FILE_FORMAT = UTIL.FF_CSV
+  ENCRYPTION  = (TYPE = 'SNOWFLAKE_SSE')
+  DIRECTORY   = (ENABLE = TRUE);
+
+
+
+# Testing for demo 
+
+
+
+
+
+
+  ----------- SNOW PIPE Creation Steps -----
+
+  --STEP 1: Create a file format for the CSV files. This is used by the Snowpipe to read the files correctly.
+
+  CREATE OR REPLACE FILE FORMAT UTIL.FF_CSV
   TYPE = CSV
   FIELD_DELIMITER = ','
   SKIP_HEADER = 1
@@ -16,48 +35,21 @@ CREATE OR REPLACE FILE FORMAT UTIL.FF_CSV
   EMPTY_FIELD_AS_NULL = TRUE
   TRIM_SPACE = TRUE;
 
-/* Internal stage = our stand-in for the S3 bucket.
-   SNOWFLAKE_SSE is required or Snowsight hides the "+ Files" upload button. */
-CREATE OR REPLACE STAGE UTIL.STG_LANDING
-  FILE_FORMAT = UTIL.FF_CSV
-  ENCRYPTION  = (TYPE = 'SNOWFLAKE_SSE')
-  DIRECTORY   = (ENABLE = TRUE);
+  --STEP 2: Create storage integration to allow Snowflake to access the S3 bucket. This is used by the Snowpipe to read the files from S3.
 
-/* ---- REAL PROJECT: the S3 version. Explain, don't run. ----
 CREATE STORAGE INTEGRATION S3_INT
   TYPE = EXTERNAL_STAGE  STORAGE_PROVIDER = 'S3'  ENABLED = TRUE
   STORAGE_AWS_ROLE_ARN = 'arn:aws:iam::123456789012:role/snowflake-role'
   STORAGE_ALLOWED_LOCATIONS = ('s3://airline-cdc-landing-prod/qlik/');
 
-DESC INTEGRATION S3_INT;   -- gives IAM user ARN + external id for the trust policy
-
+-- STEP 3: Create an external stage that points to the S3 bucket. This is used by the Snowpipe to read the files from S3.
 CREATE STAGE UTIL.STG_LANDING
   STORAGE_INTEGRATION = S3_INT
   URL = 's3://airline-cdc-landing-prod/qlik/'
   FILE_FORMAT = UTIL.FF_PARQUET;
 
-The PIPE never names the bucket - it points at the STAGE, and the stage holds the URL.
-The pipe learns a file arrived because S3 pushes an event to an SQS queue that
-Snowflake owns:  SHOW PIPES;  ->  copy notification_channel  ->  S3 bucket >
-Properties > Event notifications > s3:ObjectCreated:* > SQS > paste ARN.
------------------------------------------------------------- */
-
-
-
-LIST @UTIL.STG_LANDING;     -- expect 6 files
-
-
-/* =========================================================
-   PIPES.  One per table. They read BOTH fullload/ and cdc/
-   because the transformation is identical - a full-load row is just
-   a change record with oper = 'L'.
-
-   AUTO_INGEST = FALSE only because an internal stage has no S3 events.
-   In prod this is TRUE and nobody ever calls REFRESH.
-   ========================================================= */
-USE SCHEMA AIRLINE_DL.RAW;
-
-CREATE OR REPLACE PIPE RAW.PIPE_BOOKING AUTO_INGEST = FALSE AS
+--- STEP 4: Creation of Snowpipe to load data from the S3 bucket into the RAW tables. This is used by the Snowpipe to load the data into Snowflake.
+CREATE OR REPLACE PIPE RAW.PIPE_BOOKING AUTO_INGEST = TRUE AS
 COPY INTO RAW.BOOKING
   (BOOKING_ID, PASSENGER_ID, FLIGHT_NUMBER, ORIGIN, DESTINATION, BOOKING_TS,
    BOOKING_STATUS, FARE_AMOUNT, CURRENCY, CHANNEL,
@@ -68,6 +60,20 @@ FROM (
 )
 PATTERN = '.*booking.*[.]csv'
 FILE_FORMAT = (FORMAT_NAME = UTIL.FF_CSV);
+
+
+-------- END -----------------------
+
+
+
+
+
+
+
+
+
+
+
 
 CREATE OR REPLACE PIPE RAW.PIPE_RESERVATION AUTO_INGEST = FALSE AS
 COPY INTO RAW.RESERVATION

@@ -10,6 +10,8 @@ with booking as (
 
 ),
 
+#testinggg
+
 ## testing the join to reservation and claim tables. The join is done on booking_id, which is the primary key of booking table and foreign key in reservation and claim tables.
 
 reservation as (
@@ -18,7 +20,7 @@ reservation as (
     from {{ source('silver', 'reservation') }}
     where not is_deleted
 
-),
+),  
 
 claims as (
 
